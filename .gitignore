@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Environment
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Build output
+dist/
+build/
+.vite/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Uploaded evidence / runtime data
+uploads/
+evidence/
+
+# Database backups (contain password hashes and must never be committed)
+backups/
+
+# Coverage
+coverage/
+
+# Local development artifacts and credentials (never commit)
+browser-test-creds.txt
+tmp_*.mjs
+qa2.js
+temp_line.txt
+outputs/
+*.log
+*.tmp.ts
+debug_session.mts
+api-run.err
+*.err
+
+# Backup files
+*.bak

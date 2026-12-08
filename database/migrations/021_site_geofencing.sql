@@ -1,0 +1,6 @@
+-- SAM site geofencing support
+
+ALTER TABLE sites
+  ADD COLUMN IF NOT EXISTS latitude DECIMAL(10, 7) NULL,
+  ADD COLUMN IF NOT EXISTS longitude DECIMAL(10, 7) NULL,
+  ADD COLUMN IF NOT EXISTS geofence_radius_meters INT UNSIGNED NOT NULL DEFAULT 100;

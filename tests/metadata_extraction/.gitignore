@@ -1,0 +1,6 @@
+# Ignore personal test photographs
+tests/metadata_extraction/samples/*
+!tests/metadata_extraction/samples/.gitkeep
+!tests/metadata_extraction/samples/README.md
+tests/metadata_extraction/results/*
+!tests/metadata_extraction/results/.gitkeep

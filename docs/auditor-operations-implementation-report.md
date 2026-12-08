@@ -1,0 +1,189 @@
+# Auditor Operations & Performance Centre Implementation Report
+
+## 1. Objective
+Deliver a database-backed Auditor Operations workspace for SAM admin users with live KPIs, auditor directory and profiles, monthly attendance register, visit scheduling, visit/inspection/report panels, evidence preview, report downloads, RBAC scoping, and tests. Historical inconsistencies were to be surfaced without deleting records or inventing statuses.
+
+## 2. Root causes of reported inconsistencies
+
+### Issue A — Active auditors incorrectly displayed
+- Root cause: status was inferred from a single field or from `employment_status` alone. `users.account_status` and `employees.employment_status` were not reconciled.
+- Evidence: `tanvi gudheakr` has `users.account_status = pending_activation`; `Test Auditor` has an active account.
+- Fix: effective status precedence in `auditor-operations.service.ts`:
+  - `pending_activation` → `Pending Activation`
+  - `locked` / `disabled` → `Suspended`
+  - inactive employment → `Inactive`
+  - neither auditor eligibility nor active auditor role → `Inactive`
+  - otherwise → `Active`
+- Only `Active` auditors are returned by `/options` and allowed in scheduling.
+
+### Issue B — Attendance KPIs showed the wrong month and did not agree with rows
+- Root cause: legacy UI used client-side `new Date(...)`, locally derived month keys, and calculated KPIs from the full unfiltered `admin.visits` array. The database pool uses `timezone: "Z"`, so UTC/local boundaries were mixed.
+- Fix: month bounds are computed once on the server from the `month=YYYY-MM` filter; check-in rows are filtered in SQL with `server_recorded_at >= from AND < to`; all attendance KPIs are calculated in SQL-backed service code from the same filtered visit/event set as the rendered rows.
+- KPI definitions:
+  - `totalScheduledVisits`: scoped visits in the selected month.
+  - `completedAttendances`: attendance rows with `Checked Out`.
+  - `currentlyCheckedIn`: attendance rows with `Checked In`.
+  - `incompleteVisits`: scoped non-cancelled/non-no-show visits with no `check_in` event.
+  - `auditorsWithAttendance`: distinct employee IDs in filtered attendance rows.
+
+### Issue C — Future-dated visit marked completed
+- Root cause: real attendance rows were dated before the planned visit date. `site_visits.id=176` was planned for `12 December 2026` but checked in/out on `20 November 2026` with status `completed`.
+- Fix: historical rows retained. Service adds `dataIssue`:
+  - `"Checked in before the scheduled visit date."`
+  - `"Checked out before the scheduled visit date."`
+- The UI renders the warning under the attendance/visit date; it does not rewrite the historical record.
+
+### Issue D — Past visit stuck in progress
+- Root cause: `site_visits.id=52` has a `check_in` event but no `check_out` event, so visit status remains `in_progress`.
+- Fix: display status is derived from canonical `site_visits.status` plus check-in/check-out presence. No fake checkout is inserted.
+
+### Issue E — Submitted inspection shown as completed visit
+- Root cause: legacy `calendarStatus` logic treated a submitted inspection as a completed visit, collapsing visit and inspection state.
+- Fix: new workspace returns independent:
+  - `visitStatus` / `displayStatus`
+  - `inspectionId` / `inspectionStatus`
+  - `reportId` / `reportNumber` / `reportStatus`
+- Test fixture `visit #101`, status `in_progress`, inspection `submitted` renders `In Progress`, not `Completed`.
+
+### Issue F — Inspection submitted but report missing/draft
+- Root cause: inspection submission and report generation are separate workflows. Inspection `#250` was submitted while no issued report existed.
+- Fix: report state comes from `reports.status` and `reports.current_revision_id`. Report status is never inferred from inspection submission.
+- Report display values: `Not Generated`, `Draft`, `Under Review`, `Changes Requested`, `Approved`, `Issued`.
+
+### Issue G — Pending/inactive auditors assignable
+- Root cause: `POST /api/visits` validated employee existence but did not enforce active account, active employment, and auditor eligibility/role.
+- Fix: `visits.service.ts` validates:
+  - active site
+  - `site.client_id === clientId`
+  - active employment
+  - active account
+  - auditor eligibility or active auditor role
+  - pending activation rejected with `AUDITOR_PENDING_ACTIVATION` → HTTP `409`
+- `visitCreateSchema` now accepts optional `clientId`.
+
+## 3. Backend changes
+
+### New service
+`apps/api/src/modules/auditor/auditor-operations.service.ts`
+- `getOperationsOverview(filters, scope)`
+- `getAuditorDirectory(filters, scope)`
+- `getOperationsAttendance(filters, scope)`
+- `getOperationsVisits(filters, scope)`
+- `getOperationsInspections(filters, scope)`
+- `getOperationsOptions(scope)`
+- `getAuditorOperationsProfile(employeeId, scope)`
+- `resolveOperationsScope(permissions, employeeId)`
+
+### New routes
+`apps/api/src/modules/auditor/auditor-operations.routes.ts`
+- `GET /api/auditor/operations/overview`
+- `GET /api/auditor/operations/directory`
+- `GET /api/auditor/operations/attendance`
+- `GET /api/auditor/operations/visits`
+- `GET /api/auditor/operations/inspections`
+- `GET /api/auditor/operations/options`
+- `GET /api/auditor/operations/auditors/:id/profile`
+
+Authorization:
+- Admin scope: `auditor.admin.read` or both `site_visits.read` and `inspections.read`.
+- Self scope: `auditor.module.read`, `site_visits.read_self`, or `inspections.read_self`.
+- Profile endpoint is employee-scoped; other auditors return HTTP `403`.
+
+### Modified files
+- `apps/api/src/app.ts`: imported and mounted `app.use("/api/auditor/operations", auditorOperationsRoutes)`.
+- `apps/api/src/modules/scheduling/visits.service.ts`: optional `clientId`, site/client match, active/eligible auditor validation.
+- `apps/api/src/modules/scheduling/visits.routes.ts`: `AUDITOR_PENDING_ACTIVATION` → `409`; updated `INVALID_EMPLOYEE` message.
+
+### Reused existing tables
+`users`, `employees`, `roles`, `user_roles`, `clients`, `sites`, `site_assignments`, `site_visits`, `checkin_events`, `inspections`, `reports`, `evidence_files`, `audit_events`.
+
+## 4. Database changes / migrations
+- No new migration applied.
+- No new auditor table created.
+- No historical attendance, visit, inspection, or report rows deleted or rewritten.
+- Schema facts used:
+  - `users.account_status`: `active`, `locked`, `disabled`, `pending_activation`.
+  - `employees.employment_status`: `active`, `inactive`; `auditor_eligible`; `user_id`.
+  - `site_visits.status`: `scheduled`, `in_progress`, `completed`, `cancelled`, `no_show`.
+  - `checkin_events`: `event_type` `check_in` / `check_out`, `server_recorded_at`, `client_reported_at`; no `evidence_file_id`.
+  - Evidence linked through `evidence_files.checkin_event_id`.
+  - Reports linked through `reports.inspection_id` with `current_revision_id`.
+
+## 5. Frontend changes
+
+### New service
+`apps/web/src/services/auditor-operations.ts`
+- Typed wrappers for all new endpoints.
+- `fetchEvidenceBlob(evidenceId)` → `GET /api/evidence/:id` with `credentials: "include"`.
+- `fetchReportBlob(revisionId, type)` → `GET /api/reports/revisions/:id/download/{pdf,word}` with credentials.
+- No raw evidence/report URLs are exposed in the UI.
+
+### New component
+`apps/web/src/components/AuditorOperations.tsx`
+- KPI strip with definitions from the API.
+- Shared month/client/site filters across all panels.
+- Auditor directory: search, status filter, sort, direction, pagination, CSV export, profile drawer.
+- Profile tabs: Overview, Assignments, Attendance, Inspections, Reports, Activity.
+- Monthly attendance register: server KPIs, status filter, durations, evidence flags, data-issue warnings, CSV export.
+- Scheduled visits: optional scheduling form gated by `canSchedule`, visit state separate from inspection/report state, data-issue warnings.
+- Inspections & Reports: separate status columns and authenticated PDF/Word downloads.
+- Evidence preview modal using blob URLs.
+
+### Wiring/style
+- `apps/web/src/App.tsx`: `section === "admin"` renders `<AuditorOperations canSchedule={hasPermission("site_visits.manage")} />`; other auditor sections continue to render `AuditorModule`.
+- `apps/web/src/styles.css`: responsive `.ao-*` styles and extra status classes.
+
+## 6. Features delivered
+- Live, database-backed auditor KPIs with definition tooltips.
+- Pending/inactive/suspended status separation and assignability filtering.
+- Scoped auditor directory and single-auditor profile.
+- Month-correct attendance register with matching KPIs and rows.
+- Visit scheduling that rejects pending activation and inactive/non-eligible auditors.
+- Clear separation of visit, inspection, and report statuses.
+- Protected evidence preview and report downloads.
+- Historical inconsistency warnings without data mutation.
+- RBAC scoping for admin and self-service callers.
+
+## 7. Tests
+
+### Added
+- `apps/api/tests/auditor-operations.integration.test.ts`
+  - active/pending directory separation
+  - pending auditor excluded from options
+  - pending scheduling `409`, active scheduling `201`
+  - visit/inspection/report state separation
+  - month-scoped attendance and exclusion of previous-month rows
+  - profile self-access `200`, other-auditor access `403`
+- `apps/web/tests/AuditorOperations.test.tsx`
+  - server KPI rendering and pending/active status display
+  - server attendance KPIs, blob evidence preview, visit/inspection state separation
+  - scoped profile and scheduling permission gate
+  - scheduling payload includes `clientId` and eligible active auditor
+
+### Results
+- `npm run typecheck` — passed.
+- `npm run lint` — passed.
+- `npm run test` — passed:
+  - API: `22` files, `152` tests.
+  - Web: `14` files, `81` tests.
+- `npm run build` — passed.
+
+### Live probes
+- `GET /api/health` → `200`.
+- `GET /api/auditor/operations/overview?month=2026-11` unauthenticated → `401`.
+- `GET http://localhost:5176/` → `200`.
+- `dev-run.err.log` empty after API restart.
+
+## 8. Build warnings (non-blocking)
+- `apps/web/src/services/reports.ts` is dynamically imported by `App.tsx` but also statically imported by `ReportsModule.tsx`; Vite does not split it into a separate chunk.
+- Main bundle exceeds Vite’s 500 kB warning threshold (`605.01 kB`, gzip `147.39 kB`).
+- Both warnings predate this workspace; no action taken.
+
+## 9. Unresolved / deliberately retained issues
+- Historical data inconsistencies remain in the database by design:
+  - `site_visits.id=176`: future planned date with earlier attendance.
+  - `site_visits.id=52`: past visit still in progress due missing checkout.
+  - Submitted inspection `#250` still has no report generated.
+- These are surfaced as `dataIssue` warnings and separate statuses; no corrective mutation was applied.
+- Legacy `AuditorModule.tsx` remains for non-admin auditor sections and as historical UI code; the admin route now uses `AuditorOperations`.
+- Report generation remains an explicit workflow; inspection submission does not auto-generate a report.
