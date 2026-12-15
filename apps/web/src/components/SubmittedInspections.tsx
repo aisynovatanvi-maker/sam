@@ -532,20 +532,21 @@ export default function SubmittedInspections({ viewer, selectedId, onOpen, onClo
   const rangeStart = result && result.total > 0 ? (result.page - 1) * result.pageSize + 1 : 0;
   const rangeEnd = result ? Math.min(result.page * result.pageSize, result.total) : 0;
 
-  return (
-    <div className="sam-submitted-page">
-      <section className="sam-submitted-header">
-        <div>
-          <h1>{viewer === "admin" ? "Submitted Inspections" : viewer === "auditor" ? "My Inspection Reviews" : "My Submitted Inspections"}</h1>
-          <p>
-            {viewer === "admin"
-              ? "Review inspections submitted by auditors, their evidence and the associated reports."
-              : viewer === "auditor"
-                ? "Track management review decisions and amendment requests for your inspections."
-                : "Review inspection submissions for your organisation and download the associated reports."}
-          </p>
-        </div>
-      </section>
+  return ( 
+    <div className="sam-submitted-page adash"> 
+      <header className="adash-hero si-header"> 
+        <div className="adash-hero-copy"> 
+          <p className="adash-eyebrow">Submitted inspections</p> 
+          <h1>{viewer === "admin" ? "Submitted Inspections" : viewer === "auditor" ? "My Inspection Reviews" : "My Submitted Inspections"}</h1> 
+          <p className="adash-sub"> 
+            {viewer === "admin" 
+              ? "Review inspections submitted by auditors, their evidence and the associated reports." 
+              : viewer === "auditor" 
+                ? "Track management review decisions and amendment requests for your inspections." 
+                : "Review inspection submissions for your organisation and download the associated reports."} 
+          </p> 
+        </div> 
+      </header>
 
       <section className="sam-submitted-kpi-grid" aria-label="Review summary">
         <article className="sam-employees-kpi"><span>{summary?.totalSubmitted ?? 0}</span><small>Total Submitted</small></article>

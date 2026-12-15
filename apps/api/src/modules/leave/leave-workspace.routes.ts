@@ -159,10 +159,6 @@ router.get("/availability", requireAuth, async (req, res) => {
   if (!context) return;
   const query = parseLeaveQuery(req);
   if (!context.canReadAll) query.employeeId = context.employeeId ?? -1;
-  if (context.canReadAll && !query.employeeId) {
-    validationError(res, "employeeId is required when viewing availability across the organisation.");
-    return;
-  }
   res.status(200).json(await getLeaveAvailability(query, context));
 });
 

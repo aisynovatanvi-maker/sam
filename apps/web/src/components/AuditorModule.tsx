@@ -260,18 +260,6 @@ async function currentPosition(): Promise<{ latitude: number; longitude: number;
   });
 }
 
-function greeting(): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: IST_TIME_ZONE,
-    hour: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(new Date());
-  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
-
 function visitStatusLabel(status: string): string {
   const labels: Record<string, string> = {
     scheduled: "Upcoming",
@@ -1209,19 +1197,25 @@ export default function AuditorModule({ section, onNavigate, detailInspectionId 
   }
 
   return (
-    <div className="sam-auditor-page">
+    <div className="sam-auditor-page adash">
       {!inspectionDetailActive ? (
-        <section className="sam-auditor-header">
-          <div>
-            <h1>{section === "admin" ? "Auditor Monitoring" : `${greeting()}, ${dashboard?.auditorName ?? "Auditor"}`}</h1>
-            <p>
+        <header className="adash-hero auditor-dashboard-header">
+          <div className="adash-hero-copy">
+            <p className="adash-eyebrow">{section === "admin" ? "Auditor monitoring" : section === "calendar" ? "Auditor calendar" : section === "clients" ? "Assigned clients & sites" : section === "inspections" ? "My inspections" : "Auditor dashboard"}</p>
+            <h1>{section === "admin" ? "Auditor Monitoring" : section === "calendar" ? "Auditor Calendar" : section === "clients" ? "Assigned Clients & Sites" : section === "inspections" ? "My Inspections" : "Auditor Dashboard"}</h1>
+            <p className="adash-sub">
               {section === "admin"
                 ? "Monitor auditor schedules, attendance, check-in evidence and inspection progress."
-                : `${formatFullIstDay(todayKey)} · Manage your assigned visits, site check-ins, inspections and attendance.`}
+                : section === "calendar"
+                  ? "Manage your assigned site visits, monitor attendance and track inspection progress."
+                  : section === "clients"
+                    ? "View your accessible clients, explore registered sites and manage your assigned audit locations."
+                    : section === "inspections"
+                      ? "Track your assigned inspections, update inspection progress, review attendance and access completed inspection reports."
+                      : "Manage your assigned visits, site check-ins, inspections and attendance."}
             </p>
           </div>
-
-        </section>
+        </header>
       ) : null}
 
       {error ? (

@@ -1,0 +1,1 @@
+                   <span>Showing {(inspectionWorkspace?.items.length ?? 0) === 0 ? 0 : ((inspectionWorkspace?.page ?? 1) - 1) * (inspectionWorkspace?.pageSize ?? 20) + 1}–{Math.min((inspectionWorkspace?.page ?? 1) * (inspectionWorkspace?.pageSize ?? 20), inspectionWorkspace?.total ?? 0)} of {inspectionWorkspace?.total ?? 0}</span>

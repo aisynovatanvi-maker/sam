@@ -14,10 +14,17 @@ type Props = {
   onViewClient: (clientId: number) => void;
 };
 
-const tabs: Array<[SiteProfileTab, string]> = [
-  ["overview", "Overview"], ["information", "Site Information"], ["geofencing", "Geofencing"],
-  ["assignments", "Auditor Assignments"], ["schedule", "Visit Schedule"], ["attendance", "Attendance"],
-  ["inspections", "Inspections"], ["findings", "Findings & Actions"], ["reports", "Reports"], ["activity", "Activity History"]
+const tabs: Array<{ key: SiteProfileTab; label: string; icon: ReactNode }> = [
+  { key: "overview", label: "Overview", icon: <Building2 size={16} /> },
+  { key: "information", label: "Site Information", icon: <MapPin size={16} /> },
+  { key: "geofencing", label: "Geofencing", icon: <MapPin size={16} /> },
+  { key: "assignments", label: "Auditor Assignments", icon: <Users size={16} /> },
+  { key: "schedule", label: "Visit Schedule", icon: <CalendarDays size={16} /> },
+  { key: "attendance", label: "Attendance", icon: <UserCheck size={16} /> },
+  { key: "inspections", label: "Inspections", icon: <ClipboardCheck size={16} /> },
+  { key: "findings", label: "Findings & Actions", icon: <AlertTriangle size={16} /> },
+  { key: "reports", label: "Reports", icon: <FileText size={16} /> },
+  { key: "activity", label: "Activity History", icon: <History size={16} /> }
 ];
 
 function display(value: unknown): string {
@@ -132,7 +139,12 @@ export default function SiteProfile({ siteId, hasPermission, onBack, onOpenSched
       </section>
 
       <nav className="sp-tabs" aria-label="Site profile sections">
-        {tabs.map(([key, label]) => <button type="button" key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>{label}</button>)}
+        {tabs.map(({ key, label, icon }) => (
+          <button type="button" key={key} className={tab === key ? "active" : ""} aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key)}>
+            <span className="sp-tab-icon" aria-hidden="true">{icon}</span>
+            <span>{label}</span>
+          </button>
+        ))}
       </nav>
       {tab === "overview" ? (
         <>

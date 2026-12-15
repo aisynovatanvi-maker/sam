@@ -502,19 +502,22 @@ export default function ReportsModule({ hasPermission, onNotification, initialSe
     );
   }
 
-  return (
-    <div className="sam-reports-page">
-      <section className="sam-reports-header">
-        <div>
-          <h1>Reports &amp; Analytics</h1>
-          <p>Generate, manage, review, approve and issue site audit reports from a centralised reporting workspace.</p>
-        </div>
-        <div className="sam-actions">
-          <button type="button" className="sam-btn-secondary" onClick={() => void load()}>Refresh</button>
-          <button type="button" className="sam-btn-secondary" onClick={() => window.open(reportExportUrl(filters), "_blank")}>Export CSV</button>
-          {hasPermission("reports.create") ? <button type="button" className="sam-btn-primary" onClick={() => void openGenerate()}>Generate Report</button> : null}
-        </div>
-      </section>
+  return ( 
+    <div className="sam-reports-page adash"> 
+      <header className="adash-hero rm-header"> 
+        <div className="adash-hero-copy"> 
+          <p className="adash-eyebrow">Reports &amp; analytics</p> 
+          <h1>Reports &amp; Analytics</h1> 
+          <p className="adash-sub">Generate, manage, review, approve and issue site audit reports from a centralised reporting workspace.</p> 
+        </div> 
+        <div className="adash-hero-actions"> 
+          <div className="adash-action-row"> 
+            <button type="button" className="adash-btn" onClick={() => void load()}>Refresh</button> 
+            <button type="button" className="adash-btn" onClick={() => window.open(reportExportUrl(filters), "_blank")}>Export CSV</button> 
+            {hasPermission("reports.create") ? <button type="button" className="adash-btn adash-btn-primary" onClick={() => void openGenerate()}>Generate Report</button> : null} 
+          </div> 
+        </div> 
+      </header>
 
       <section className="sam-reports-kpi-grid">
         {kpis.map((kpi) => <button key={kpi.label} type="button" className={`sam-reports-kpi sam-reports-kpi-btn sam-reports-kpi-${kpi.tone}`} onClick={() => { setStatusFilter(kpi.status); setPage(1); }}><span>{kpi.value}</span><small>{kpi.label}</small></button>)}

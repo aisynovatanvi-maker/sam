@@ -440,10 +440,13 @@ export async function getLeaveAvailability(
   query: LeaveWorkspaceQuery,
   context: LeaveWorkspaceContext
 ): Promise<LeaveAvailabilityResult> {
-  const employeeId = forcedEmployeeId(query, context) ?? -1;
+  const employeeId = forcedEmployeeId(query, context);
+  const filterByEmployee = employeeId !== null;
   const from = dateOnly(query.from);
   const to = dateOnly(query.to);
-  const values: DbValue[] = [employeeId];
+  const values: DbValue[] = [];
+  let whereSql = "WHERE 1 = 1";
+  if (filterByEmployee) { whereSql += " AND a.employee_id = ?"; values.push(employeeId as number); }
   let dateSql = "";
   if (from) { dateSql += " AND a.available_to >= ?"; values.push(from); }
   if (to) { dateSql += " AND a.available_from <= ?"; values.push(to); }
@@ -451,11 +454,13 @@ export async function getLeaveAvailability(
     `SELECT a.*, e.full_name, e.employee_code
      FROM employee_availability a
      JOIN employees e ON e.id = a.employee_id
-     WHERE a.employee_id = ?${dateSql}
+     ${whereSql}${dateSql}
      ORDER BY a.available_from ASC`,
     values
   );
-  const leaveValues: DbValue[] = [employeeId];
+  const leaveValues: DbValue[] = [];
+  let leaveWhereSql = "WHERE lr.status = 'approved'";
+  if (filterByEmployee) { leaveWhereSql += " AND lr.employee_id = ?"; leaveValues.push(employeeId as number); }
   let leaveDateSql = "";
   if (from) { leaveDateSql += " AND lr.end_date >= ?"; leaveValues.push(from); }
   if (to) { leaveDateSql += " AND lr.start_date <= ?"; leaveValues.push(to); }
@@ -464,7 +469,7 @@ export async function getLeaveAvailability(
             (DATEDIFF(lr.end_date, lr.start_date) + 1) AS duration_days
      FROM leave_requests lr
      JOIN employees e ON e.id = lr.employee_id
-     WHERE lr.employee_id = ? AND lr.status = 'approved'${leaveDateSql}
+     ${leaveWhereSql}${leaveDateSql}
      ORDER BY lr.start_date ASC`,
     leaveValues
   );

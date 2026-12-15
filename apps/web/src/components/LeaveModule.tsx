@@ -302,15 +302,18 @@ export default function LeaveModule({ hasPermission, search, onSearchChange, onN
   ));
 
   return (
-    <div className="lm-page">
-      <section className="lm-hero">
-        <div>
+    <div className="lm-page adash">
+      <section className="adash-hero lm-header">
+        <div className="adash-hero-copy">
+          <p className="adash-eyebrow">Leave management workspace</p>
           <h1>Leave Management</h1>
-          <p>Submit and review leave requests, plan workforce availability, and keep auditor schedules aligned with approved time off.</p>
+          <p className="adash-sub">Submit and review leave requests, plan workforce availability, and keep auditor schedules aligned with approved time off.</p>
         </div>
-        <div className="lm-hero-actions">
-          <button type="button" className="lm-button lm-button-ghost" onClick={() => { void loadOverview(); }}><RefreshCw /> Refresh</button>
-          {canSubmit ? <button type="button" className="lm-button lm-button-primary" onClick={() => { setTab("directory"); document.getElementById("lm-submit")?.scrollIntoView({ behavior: "smooth" }); }}><Plus /> New request</button> : null}
+        <div className="adash-hero-actions">
+          <div className="adash-action-row">
+            <button type="button" className="adash-btn" onClick={refresh}><RefreshCw size={15} /> Refresh</button>
+            {canSubmit ? <button type="button" className="adash-btn adash-btn-primary" onClick={() => { setTab("directory"); document.getElementById("lm-submit")?.scrollIntoView({ behavior: "smooth" }); }}><Plus size={15} /> New request</button> : null}
+          </div>
         </div>
       </section>
 
@@ -534,6 +537,7 @@ export default function LeaveModule({ hasPermission, search, onSearchChange, onN
               <label>Employee
                 <select value={selectedEmployeeId} onChange={(e) => setSelectedEmployeeId(e.target.value)}>
                   <option value="">All employees</option>
+                  {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.fullName}</option>)}
                 </select>
               </label>
               <label>From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>

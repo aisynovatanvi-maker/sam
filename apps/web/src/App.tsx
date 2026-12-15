@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SAM_APP_NAME } from "@sam/shared";
 import { useAuth } from "./auth/AuthContext.js";
 import ForcedPasswordChange from "./components/ForcedPasswordChange.js";
-import { Mail, Lock, Eye, EyeOff, ShieldCheck, ClipboardCheck, Building2, TrendingUp, LayoutDashboard, UserRoundCheck, UsersRound, MapPinned, CalendarOff, CalendarDays, ClipboardList, FileCheck, ChartColumnIncreasing, MessageSquare, MessagesSquare } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, ShieldCheck, ClipboardCheck, Building2, TrendingUp, LayoutDashboard, UserRoundCheck, UsersRound, MapPinned, CalendarOff, CalendarDays, ClipboardList, FileCheck, ChartColumnIncreasing, MessageSquare, MessagesSquare, Menu, X, ChevronRight } from "lucide-react";
 import { listEmployees, type Employee } from "./services/employees.js";
 import { listClients, listSiteDirectory, type Client, type Site } from "./services/registry.js";
 import { listVisits, type Visit } from "./services/scheduling.js";
@@ -28,6 +28,8 @@ import SiteSchedule from "./components/SiteSchedule.js";
 import { forgotPassword, resetPassword, activateAccount, generateRecoveryResetLink, revokeRecoveryRequest } from "./services/account.js";
 import { getUnreadCount } from "./services/messages.js";
 import MessagesCentre from "./components/MessagesCentre.js";
+
+
 
 type Page = "dashboard" | "employees" | "clients" | "sites" | "site-profile" | "leave" | "schedule" | "inspections" | "inspection-detail" | "reports" | "portal" | "checkin" | "auditor-dashboard" | "auditor-calendar" | "auditor-clients" | "auditor-inspections" | "auditor-admin" | "admin-submitted-inspections" | "client-submitted-inspections" | "auditor-submitted-inspections" | "messages";
 
@@ -153,6 +155,8 @@ export default function App() {
   const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
   const [submittedInspectionDetailId, setSubmittedInspectionDetailId] = useState<number | null>(() => submittedInspectionDetailFromPath()?.id ?? null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   useEffect(() => {
     if (!mobileNavOpen) return;
     const previousOverflow = document.body.style.overflow;
@@ -166,6 +170,22 @@ export default function App() {
       window.removeEventListener("keydown", handleEscape);
     };
   }, [mobileNavOpen]);
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const close = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (target && !(target as Element).closest?.(".sam-profile-menu")) setProfileMenuOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setProfileMenuOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [profileMenuOpen]);
   const [auditorNavOpen, setAuditorNavOpen] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -265,6 +285,9 @@ export default function App() {
   const isClient = Boolean(user?.roles?.includes("client")) && !isSamAdmin && !user?.roles?.includes("auditor");
   const canViewInspectionDetail = hasPermission("auditor.module.read");
   const canEditInspection = activeInspection !== null && (activeInspection.status === "draft" || activeInspection.status === "amended");
+  const defaultLandingPage: Page = isAuditor ? "auditor-dashboard" : isClient ? "portal" : "dashboard";
+  const roleLabel = isSamAdmin ? "Administrator" : isAuditor ? "Auditor" : isClient ? "Client" : "User";
+  const userInitials = (user?.email ?? "U").slice(0, 2).toUpperCase();
   useEffect(() => {
     if (!user) return;
     const adminLandingPages = new Set<Page>(["dashboard", "employees", "clients", "sites", "site-profile", "leave", "schedule", "inspections", "inspection-detail", "reports", "admin-submitted-inspections", "auditor-admin", "messages"]);
@@ -741,8 +764,14 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="sam-shell">
-        <main className="sam-main"><section className="sam-card"><h2>Loading SAM�</h2></section></main>
+      <div className="sam-auth-page sam-auth-page-centered">
+        <section className="sam-auth-card">
+          <div className="sam-auth-loading">
+            <span className="sam-auth-spinner" aria-hidden="true" />
+            <h2>Loading SAM</h2>
+            <p className="sam-muted">Restoring your session...</p>
+          </div>
+        </section>
       </div>
     );
   }
@@ -1270,6 +1299,32 @@ export default function App() {
       : undefined
     : undefined;
 
+  const currentNavLabel = flatNavItems.find((item) => item.key === page)?.label ?? "Dashboard";
+  const siteName = siteProfileId ? sites.find((site) => site.id === siteProfileId)?.name ?? `Site #${siteProfileId}` : null;
+  const clientName = focusClientId ? clients.find((client) => client.id === focusClientId)?.name ?? `Client #${focusClientId}` : null;
+  const breadcrumbs: Array<{ label: string; target?: Page }> = [{ label: "Home", target: defaultLandingPage }];
+  if (page === "site-profile") {
+    breadcrumbs.push({ label: "Sites", target: "sites" });
+    if (siteName) breadcrumbs.push({ label: siteName });
+  } else if (page === "inspection-detail") {
+    breadcrumbs.push({ label: "Inspections", target: "inspections" });
+    breadcrumbs.push({ label: activeInspection ? `Inspection #${activeInspection.id}` : "Inspection Detail" });
+  } else if (page === "auditor-inspections" && auditorInspectionDetailId !== null) {
+    breadcrumbs.push({ label: "My Inspections", target: "auditor-inspections" });
+    breadcrumbs.push({ label: `Inspection #${auditorInspectionDetailId}` });
+  } else if ((page === "admin-submitted-inspections" || page === "client-submitted-inspections" || page === "auditor-submitted-inspections") && submittedInspectionDetailId !== null) {
+    breadcrumbs.push({ label: "Submitted Inspections", target: page });
+    breadcrumbs.push({ label: `Inspection #${submittedInspectionDetailId}` });
+  } else if (page === "messages" && messageConversationId !== null) {
+    breadcrumbs.push({ label: "Messages", target: "messages" });
+    breadcrumbs.push({ label: `Conversation #${messageConversationId}` });
+  } else if (page === "clients" && focusClientId !== null && clientName) {
+    breadcrumbs.push({ label: "Clients", target: "clients" });
+    breadcrumbs.push({ label: clientName });
+  } else if (page !== defaultLandingPage) {
+    breadcrumbs.push({ label: currentNavLabel, target: page });
+  }
+
   const sidebarIcons: Record<string, JSX.Element> = {
     dashboard: <LayoutDashboard size={18} />,
     employees: <UserRoundCheck size={18} />,
@@ -1370,18 +1425,60 @@ export default function App() {
 
       <div className="sam-main-wrap">
         <header className={`sam-topbar ${page === "dashboard" ? "sam-topbar-dashboard" : ""}`}>
-          <button className="sam-menu" onClick={() => setMobileNavOpen((v) => !v)}>â��</button>
-          <div>
+          <button className="sam-menu" onClick={() => setMobileNavOpen((v) => !v)} aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileNavOpen}>
+            {mobileNavOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+          <div className="sam-topbar-title-block">
             <h1>{flatNavItems.find((n) => n.key === page)?.label ?? "Dashboard"}</h1>
             <p>{user.email}</p>
+            <nav className="sam-breadcrumbs" aria-label="Breadcrumb">
+              {breadcrumbs.map((crumb, index) => (
+                <span className="sam-breadcrumb-item" key={`${crumb.label}-${index}`}>
+                  {index > 0 ? <ChevronRight size={14} className="sam-breadcrumb-separator" aria-hidden="true" /> : null}
+                  {crumb.target && index < breadcrumbs.length - 1 ? (
+                    <button type="button" className="sam-breadcrumb-link" onClick={() => navigateToPage(crumb.target as Page)}>{crumb.label}</button>
+                  ) : (
+                    <span className="sam-breadcrumb-current" aria-current={index === breadcrumbs.length - 1 ? "page" : undefined}>{crumb.label}</span>
+                  )}
+                </span>
+              ))}
+            </nav>
           </div>
-          <NotificationInbox
-            refreshKey={notificationRefreshKey}
-            onOpenInspection={openNotificationInspection}
-            onNavigate={handleDashboardNavigate}
-            onOpenRecovery={openNotificationRecovery}
-          />
+          <div className="sam-topbar-actions">
+            <NotificationInbox
+              refreshKey={notificationRefreshKey}
+              onOpenInspection={openNotificationInspection}
+              onNavigate={handleDashboardNavigate}
+              onOpenRecovery={openNotificationRecovery}
+            />
+            <div className={`sam-profile-menu ${profileMenuOpen ? "open" : ""}`}>
+              <button type="button" className="sam-profile-trigger" onClick={() => setProfileMenuOpen((value) => !value)} aria-expanded={profileMenuOpen} aria-haspopup="menu" aria-label="Open profile menu">
+                <span className="sam-profile-avatar">{userInitials}</span>
+                <span className="sam-profile-meta">
+                  <strong>{user.email}</strong>
+                  <small>{roleLabel}</small>
+                </span>
+                <ChevronRight size={16} className={`sam-profile-caret ${profileMenuOpen ? "open" : ""}`} aria-hidden="true" />
+              </button>
+              {profileMenuOpen ? (
+                <div className="sam-profile-dropdown" role="menu">
+                  <div className="sam-profile-dropdown-header">
+                    <span className="sam-profile-avatar sam-profile-avatar-lg">{userInitials}</span>
+                    <div>
+                      <strong>{user.email}</strong>
+                      <small>{roleLabel}</small>
+                    </div>
+                  </div>
+                  <button type="button" className="sam-profile-menu-item" role="menuitem" onClick={() => { setProfileMenuOpen(false); void logout(); }}>
+                    Sign out
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
         </header>
+
 
         <main className={`sam-main ${page === "dashboard" ? "sam-dashboard-main" : ""} ${page === "employees" ? "sam-workforce-main" : ""} ${page === "clients" ? "sam-clients-main" : ""} ${page === "sites" ? "sam-sites-main" : ""}`}>
           {page === "dashboard" ? (
@@ -1769,17 +1866,19 @@ export default function App() {
              <div className={page === "inspection-detail" ? "sam-inspection-detail-page" : "sam-inspections-page"}>
               {page === "inspections" ? (
                <>
-               <section className="sam-inspections-header">
-                 <div className="sam-inspections-header-copy">
-                   <p className="sam-inspections-eyebrow">Inspection workspace</p>
+                <section className="adash-hero sam-inspections-header">
+                  <div className="adash-hero-copy">
+                    <p className="adash-eyebrow">Inspection management workspace</p>
                     <h1>Inspection Management</h1>
-                   <p>Create, manage and monitor site inspections, track findings and corrective actions, and manage inspection submissions.</p>
-                 </div>
-                 <div className="sam-inspections-header-actions">
-                   <button type="button" className="sam-btn-secondary" onClick={refreshInspectionWorkspace}>Refresh</button>
-                   <button type="button" className="sam-btn-primary" onClick={focusInspectionStartForm}>New Inspection</button>
-                 </div>
-               </section>
+                    <p className="adash-sub">Create, manage and monitor site inspections, track findings and corrective actions, and manage inspection submissions.</p>
+                  </div>
+                  <div className="adash-hero-actions">
+                    <div className="adash-action-row">
+                      <button type="button" className="adash-btn" onClick={refreshInspectionWorkspace}>Refresh</button>
+                      <button type="button" className="adash-btn adash-btn-primary" onClick={focusInspectionStartForm}>New Inspection</button>
+                    </div>
+                  </div>
+                </section>
 
                <section className="sam-inspections-metric-section">
                  <div className="sam-inspections-section-head">
@@ -2005,13 +2104,15 @@ export default function App() {
                            <td>{row.findingsCount}<div className="sam-progress-track"><span className="sam-progress-fill" style={{ width: `${row.progressPercent}%` }} /></div><small className="sam-muted">{row.progressPercent}% checklist</small></td>
                            <td><span className={`sam-status-badge ${row.displayStatus.toLowerCase().replace(/\s+/g, "_")}`}>{row.displayStatus}</span></td>
                            <td><span className={`sam-report-badge ${row.reportStatus ?? "not_created"}`}>{row.reportStatusLabel}</span></td>
-                           <td className="sam-inspection-register-actions">
-                             <button type="button" className="sam-btn-secondary sam-btn-xs" onClick={() => void openInspectionDetailPage(row.id)}>Open</button>
-                             {canViewInspectionDetail ? <button type="button" className="sam-btn-secondary sam-btn-xs" onClick={() => openAuditorInspection(row.id)}>View Details</button> : null}
-                             {(row.displayStatus === "Draft" || row.displayStatus === "Amended") && (hasPermission("inspections.read") || hasPermission("inspections.read_self")) ? <button type="button" className="sam-btn-secondary sam-btn-xs" onClick={() => void openInspectionDetailPage(row.id, "checklist")}>Edit</button> : null}
-                             {(row.status === "submitted" || row.status === "amended") && hasPermission("reports.create") ? <button type="button" className="sam-btn-secondary sam-btn-xs" disabled={registerBusy} onClick={() => void generateRegisterReport(row)}>Generate Report</button> : null}
-                             {row.reportId && hasPermission("reports.read") ? <button type="button" className="sam-btn-secondary sam-btn-xs" onClick={() => { setReportInitialSearch(String(row.id)); setPage("reports"); }}>Reports</button> : null}
-                           </td>
+                            <td className="sam-inspection-register-actions-cell">
+                              <div className="sam-inspection-register-actions">
+                              <button type="button" className="sam-btn-secondary sam-btn-xs" onClick={() => void openInspectionDetailPage(row.id)}>Open</button>
+                              {canViewInspectionDetail ? <button type="button" className="sam-btn-secondary sam-btn-xs" onClick={() => openAuditorInspection(row.id)}>View Details</button> : null}
+                              {(row.displayStatus === "Draft" || row.displayStatus === "Amended") && (hasPermission("inspections.read") || hasPermission("inspections.read_self")) ? <button type="button" className="sam-btn-secondary sam-btn-xs" onClick={() => void openInspectionDetailPage(row.id, "checklist")}>Edit</button> : null}
+                              {(row.status === "submitted" || row.status === "amended") && hasPermission("reports.create") ? <button type="button" className="sam-btn-secondary sam-btn-xs" disabled={registerBusy} onClick={() => void generateRegisterReport(row)}>Generate Report</button> : null}
+                              {row.reportId && hasPermission("reports.read") ? <button type="button" className="sam-btn-secondary sam-btn-xs" onClick={() => { setReportInitialSearch(String(row.id)); setPage("reports"); }}>Reports</button> : null}
+                              </div>
+                            </td>
                          </tr>
                        ))}
                      </tbody>
@@ -2019,7 +2120,7 @@ export default function App() {
                  </div>
                  {!inspectionWorkspaceLoading && (inspectionWorkspace?.items.length ?? 0) === 0 ? <p className="sam-muted">No inspections match the current filters.</p> : null}
                  <div className="sam-inspection-pagination">
-                   <span>Showing {(inspectionWorkspace?.items.length ?? 0) === 0 ? 0 : ((inspectionWorkspace?.page ?? 1) - 1) * (inspectionWorkspace?.pageSize ?? 20) + 1}Ã¢·¬·œ{Math.min((inspectionWorkspace?.page ?? 1) * (inspectionWorkspace?.pageSize ?? 20), inspectionWorkspace?.total ?? 0)} of {inspectionWorkspace?.total ?? 0}</span>
+                   <span>Showing {(inspectionWorkspace?.items.length ?? 0) === 0 ? 0 : ((inspectionWorkspace?.page ?? 1) - 1) * (inspectionWorkspace?.pageSize ?? 20) + 1}–{Math.min((inspectionWorkspace?.page ?? 1) * (inspectionWorkspace?.pageSize ?? 20), inspectionWorkspace?.total ?? 0)} of {inspectionWorkspace?.total ?? 0}</span>
                    <button type="button" className="sam-btn-secondary" disabled={(inspectionWorkspace?.page ?? 1) <= 1} onClick={() => setInspectionFilters((current) => ({ ...current, page: Math.max(1, (current.page ?? 1) - 1) }))}>Previous</button>
                    <span>Page {inspectionWorkspace?.page ?? 1} of {Math.max(1, Math.ceil((inspectionWorkspace?.total ?? 0) / (inspectionWorkspace?.pageSize ?? 20)))}</span>
                    <button type="button" className="sam-btn-secondary" disabled={(inspectionWorkspace?.page ?? 1) >= Math.ceil((inspectionWorkspace?.total ?? 0) / (inspectionWorkspace?.pageSize ?? 20))} onClick={() => setInspectionFilters((current) => ({ ...current, page: (current.page ?? 1) + 1 }))}>Next</button>
@@ -2315,11 +2416,12 @@ export default function App() {
           ) : null}
 
           {page === "portal" ? (
-            <div className="sam-portal-page">
-              <section className="sam-portal-header">
-                <div>
+            <div className="sam-portal-page adash">
+              <header className="adash-hero sp-portal-header">
+                <div className="adash-hero-copy">
+                  <p className="adash-eyebrow">Client portal</p>
                   <h1>Client Portal</h1>
-                  <p>Access your sites, view issued audit reports and stay informed about your audit activities.</p>
+                  <p className="adash-sub">Access your sites, view issued audit reports and stay informed about your audit activities.</p>
                   {portalProfile ? (
                     <div className="sam-portal-profile">
                       <strong>{portalProfile.name}</strong>
@@ -2328,7 +2430,7 @@ export default function App() {
                     </div>
                   ) : null}
                 </div>
-              </section>
+              </header>
 
               <section className="sam-portal-kpi-grid">
                 <article className="sam-portal-kpi">
